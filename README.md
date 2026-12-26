@@ -1,6 +1,6 @@
 # basics.
 
-Online store for basics. Plain HTML, CSS and JavaScript, no build step. GitHub Pages serves the `main` branch.
+Online store for basics. Plain HTML, CSS and JavaScript, no build step. GitHub Pages serves the `gh-pages` branch, so push every change to both `main` and `gh-pages`.
 
 - **Prices, names, descriptions, sizes, hiding a product:** edit the `basics_products` table in Supabase. The site picks it up on the next visit.
 - **Orders:** `basics_orders` (customer, phone, address, total, status) and `basics_order_items` (what they bought) in Supabase.

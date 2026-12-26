@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>basics. Men's clothing in eight colours</title>
+<meta name="claude:search" content="Online store for basics, a men’s clothing brand. Swipe tops and bottoms to lay out an outfit, dye garments in eight colours, compare sizes with a garment you own, fill a bag and order with payment on delivery.">
+<meta name="description" content="Fifteen basics for men, each in the same eight colours. Lay out an outfit, pick your sizes, pay on delivery in Kuwait.">
+<meta name="theme-color" content="#a9c7e8">
+<meta property="og:title" content="basics.">
+<meta property="og:description" content="Fifteen basics for men, each in the same eight colours.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://aldokhisalah-png.github.io/basics/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#wardrobe">Skip to the clothes</a>
+
+<header class="bar" id="bar">
+  <a class="mark" href="#/" aria-label="basics, home">basics.</a>
+  <nav aria-label="Main">
+    <button class="link" type="button" data-go="wardrobe">Wardrobe</button>
+    <button class="link" type="button" id="open-bag">Bag <span id="bag-count" class="count">0</span></button>
+  </nav>
+</header>
+
+<main id="home">
+  <section class="hero" aria-label="Lay out an outfit">
+    <h1>Fifteen basics for men. The same eight colours, so everything goes together.</h1>
+    <div class="floor" id="floor">
+      <div class="rail bottom" id="rail-bottom" role="group" aria-label="Bottoms"></div>
+      <div class="rail top" id="rail-top" role="group" aria-label="Tops and layers"></div>
+      <button class="step prev top" type="button" data-rail="top" data-by="-1" aria-label="Previous top"></button>
+      <button class="step next top" type="button" data-rail="top" data-by="1" aria-label="Next top"></button>
+      <button class="step prev bottom" type="button" data-rail="bottom" data-by="-1" aria-label="Previous bottoms"></button>
+      <button class="step next bottom" type="button" data-rail="bottom" data-by="1" aria-label="Next bottoms"></button>
+    </div>
+    <div class="outfit" id="outfit">
+      <div class="pick"><a id="top-name" href="#"></a><div class="dyes" id="top-dyes"></div></div>
+      <div class="pick"><a id="bottom-name" href="#"></a><div class="dyes" id="bottom-dyes"></div></div>
+      <button class="solid" type="button" id="add-outfit"></button>
+    </div>
+  </section>
+
+  <section class="wardrobe" id="wardrobe" aria-labelledby="w-title">
+    <h2 id="w-title">The whole wardrobe</h2>
+    <div class="tools" id="tools">
+      <div class="tabs" id="tabs" role="group" aria-label="Show"></div>
+      <div class="dye-all"><span id="dye-label">Dye it all</span><div class="dyes" id="all-dyes"></div></div>
+    </div>
+    <ul class="grid" id="grid"></ul>
+  </section>
+
+  <footer class="foot">
+    <p>Pay when it arrives, in Kuwaiti dinar. We call to confirm every order before it leaves.</p>
+    <p class="giant" aria-hidden="true">basics.</p>
+  </footer>
+</main>
+
+<main id="product" hidden></main>
+
+<dialog id="bag" aria-labelledby="bag-title"><div class="sheet" id="bag-body"></div></dialog>
+<dialog id="sizes" aria-labelledby="sizes-title"><div class="sheet" id="sizes-body"></div></dialog>
+<div class="sr" role="status" aria-live="polite" id="say"></div>
+<noscript><p style="padding:2rem">This shop needs JavaScript to show the clothes and take orders. Turn it on and reload.</p></noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>

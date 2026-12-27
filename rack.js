@@ -1,7 +1,7 @@
 // The store: one endless clothing rail on a white wall. Every piece is a real 3D shape that was
 // hung by simulating the cloth, then dyed and lit here.
 import * as THREE from 'three';
-import { t, ar } from './i18n.js?v=3';
+import { t, ar } from './i18n.js?v=4';
 
 const SIDE = 1.30;          // how far a garment is turned away when it hangs on the rail (radians)
 const SPACE = .158;         // room each one takes on the rail, metres
@@ -187,7 +187,7 @@ const hookGeo = (() => {              // the metal hook, curling over the rail
 function hangerFor(m, wood, metal) {
   const g = new THREE.Group();
   if (m.kind === 'shoulder') {
-    const w = m.sh * .90, y = -m.drop - .032;
+    const w = m.sh * .78, y = -m.drop - .040;     // short and low enough to stay hidden inside the shoulders
     const bow = new THREE.Mesh(tube([[-w, y - .004, 0], [-w * .55, -.043, 0], [0, -.017, 0], [w * .55, -.043, 0], [w, y - .004, 0]], .0095), wood);
     bow.scale.z = .15; bow.position.z = .002; g.add(bow);          // flat, between the front and the back
   } else {

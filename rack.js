@@ -1,7 +1,7 @@
 // The store: one endless clothing rail on a white wall. Every piece is a real 3D shape that was
 // hung by simulating the cloth, then dyed and lit here.
 import * as THREE from 'three';
-import { t, ar } from './i18n.js';
+import { t, ar } from './i18n.js?v=3';
 
 const SIDE = 1.30;          // how far a garment is turned away when it hangs on the rail (radians)
 const SPACE = .158;         // room each one takes on the rail, metres

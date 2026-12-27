@@ -1,6 +1,6 @@
-import { Cloth } from './engine.js';
-import { API, KEY, DYES, CATS, ORDER, PRODUCTS } from './data.js';
-import { t, ar, lang, setLang, localise, localiseShared, localisePage } from './i18n.js';
+import { Cloth } from './engine.js?v=3';
+import { API, KEY, DYES, CATS, ORDER, PRODUCTS } from './data.js?v=3';
+import { t, ar, lang, setLang, localise, localiseShared, localisePage } from './i18n.js?v=3';
 
 localiseShared(CATS, DYES);
 localisePage();
@@ -396,7 +396,7 @@ function route() {
 }
 async function openStore() {
   try {
-    rackMod ||= await import('./rack.js');
+    rackMod ||= await import('./rack.js?v=3');
     if (parse().page !== 'store') return;
     rackMod.open({ el: $('#store'), by, DYES, CATS, kd, esc, catsOf, itemsOf, look, heather, dyeOf, sizeOf,
       setDye: (id, d) => state.dyes[id] = d, setSize: (p, s) => { state.sizes[kind(p)] = s; store.set('sizes', state.sizes); },

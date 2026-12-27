@@ -1,19 +1,25 @@
 import { Cloth } from './engine.js';
 import { API, KEY, DYES, CATS, ORDER, PRODUCTS } from './data.js';
+import { t, ar, lang, setLang, localise, localiseShared, localisePage } from './i18n.js';
+
+localiseShared(CATS, DYES);
+localisePage();
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const kd = n => `${Number(n).toFixed(3)} KD`;
+const kd = n => `${Number(n).toFixed(3)} ${t('KD')}`;
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('basics.' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('basics.' + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 const say = t => { $('#say').textContent = ''; setTimeout(() => $('#say').textContent = t, 30); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const G = { men: 'Men', women: 'Women' };
+const G = { men: t('Men'), women: t('Women') };
+const low = s => ar ? s : s.toLowerCase();
+const inColour = (p, dye) => t('{name} in {colour}', { name: p.name, colour: low(DYES[dye].name) });
 
 const man = await (await fetch('g/manifest.json')).json();
-let products = PRODUCTS.filter(p => man[p.id]?.front);
+let products = PRODUCTS.filter(p => man[p.id]?.front).map(localise);
 let index = new Map(products.map(p => [p.id, p]));
 const by = id => index.get(id);
 const inGender = (p, g) => p.gender === g || p.gender === 'unisex';
@@ -33,7 +39,7 @@ const look = (p, dye) => ({
   wash: p.wash || 0, sheen: p.sheen || 0,
 });
 const heather = (p, dye) => p.fuzzy ? DYES[dye].heather || 0 : 0;
-const label = (p, dye, view) => `${DYES[dye].name} ${p.name.toLowerCase()}, ${{ front: 'front', back: 'back', close: 'close up' }[view]}`;
+const label = (p, dye, view) => `${inColour(p, dye)}, ${t({ front: 'front', back: 'back', close: 'close up' }[view])}`;
 function cloth(id, view, dye, opt = {}) {
   const p = by(id), c = document.createElement('canvas');
   c.className = 'cloth'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', label(p, dye, view));
@@ -77,33 +83,17 @@ function card(p) {
   const k = cloth(p.id, 'front', dye), a = $('a', li);
   lazy(k, $('.spot', li));
   dots($('.dyes', li), p.colours, dye, d => {
-    state.dyes[p.id] = d; recolour(k, d, { at: [.5, .2] }); a.href = `#/p/${p.id}/${d}`; say(`${p.name} in ${DYES[d].name.toLowerCase()}`);
+    state.dyes[p.id] = d; recolour(k, d, { at: [.5, .2] }); a.href = `#/p/${p.id}/${d}`; say(inColour(p, d));
   }, p.name);
   return li;
 }
-
-/* ---------- home: the name and the kinds of clothing ---------- */
-const FACE = {
-  men: { tees: 'tee-pocket', leather: 'leather-biker', jeans: 'jeans', knitwear: 'knit-cable', jackets: 'jacket-puffer', hoodies: 'hoodie', shirts: 'shirt-flannel' },
-  women: { dresses: 'w-dress-slip', leather: 'w-leather-biker', knitwear: 'w-knit', jeans: 'w-jeans-wide', jackets: 'w-blazer', skirts: 'w-skirt-pleat' },
-};
-function home() {
-  const g = state.gender, ul = $('#cats'); clearPage(); ul.innerHTML = '';
-  $$('[data-g]').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === g));
-  catsOf(g).forEach(c => {
-    const list = itemsOf(g, c), p = by(FACE[g][c]) || list[0], li = document.createElement('li');
-    li.innerHTML = `<a href="#/${g}/${c}"><span class="spot"></span><span class="name">${CATS[c]}</span></a>`;
-    lazy(cloth(p.id, 'front', p.start), $('.spot', li)); ul.append(li);
-  });
-}
-$('#home .seg').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { setGender(b.dataset.g); home(); } };
 
 /* ---------- men and women ---------- */
 function shop(g, cat) {
   const cats = catsOf(g); if (!cats.includes(cat)) cat = null;
   clearPage(); setGender(g);
   $('#shop-title').textContent = G[g];
-  $('#tabs').innerHTML = [null, ...cats].map(c => `<a href="#/${g}${c ? '/' + c : ''}" aria-current="${c === cat}">${c ? CATS[c] : 'Everything'}</a>`).join('');
+  $('#tabs').innerHTML = [null, ...cats].map(c => `<a href="#/${g}${c ? '/' + c : ''}" aria-current="${c === cat}">${c ? CATS[c] : t('Everything')}</a>`).join('');
   const box = $('#sections'); box.innerHTML = '';
   let n = 0;
   (cat ? [cat] : cats).forEach(c => {
@@ -113,9 +103,10 @@ function shop(g, cat) {
     list.forEach(p => $('ul', s).append(card(p)));
     box.append(s);
   });
-  $('#shop-count').textContent = `${n} ${n === 1 ? 'piece' : 'pieces'}`;
+  // Arabic counts two, and three to ten, differently from larger numbers
+  $('#shop-count').textContent = n === 1 ? t('1 piece') : ar && n === 2 ? 'قطعتان' : ar && n % 100 >= 3 && n % 100 <= 10 ? `${n} قطع` : t('{n} pieces', { n });
   const on = $('#tabs [aria-current=true]'), bar = $('#tabs');
-  bar.scrollLeft = on.offsetLeft - bar.clientWidth / 2 + on.offsetWidth / 2;
+  bar.scrollBy({ left: on.getBoundingClientRect().left + on.offsetWidth / 2 - bar.getBoundingClientRect().left - bar.clientWidth / 2 });
 }
 
 /* ---------- outfit: two rails of clothes on one floor ---------- */
@@ -235,10 +226,10 @@ function outfit() {
     const key = p.colours.join();
     if (dotsFor[k] !== key) {
       dotsFor[k] = key;
-      dots($(`#${k}-dyes`), p.colours, dye, d => { state[k].dye = d; rails[k].dye(d, { at: k === 'top' ? [.5, .3] : [.5, .1] }); outfit(); }, k === 'top' ? 'Top' : 'Bottoms');
+      dots($(`#${k}-dyes`), p.colours, dye, d => { state[k].dye = d; rails[k].dye(d, { at: k === 'top' ? [.5, .3] : [.5, .1] }); outfit(); }, t(k === 'top' ? 'Top' : 'Bottoms'));
     } else mark($(`#${k}-dyes`), dye);
   }
-  $('#add-outfit').textContent = `Add outfit, ${kd(sum)}`;
+  $('#add-outfit').textContent = t('Add outfit, {price}', { price: kd(sum) });
 }
 const START = { men: { top: ['tees', 'white'], bottom: ['jeans', 'navy'] }, women: { top: ['knitwear', 'white'], bottom: ['jeans', 'sky'] } };
 function outfitPage() {
@@ -266,7 +257,7 @@ const letters = s => ['XS', 'S', 'M', 'L', 'XL', 'XXL'].includes(s);
 const kind = p => p.sizes.length === 1 ? 'one' : p.cat === 'socks' ? 'feet' : letters(p.sizes[0]) ? (p.gender === 'women' ? 'w-abc' : 'abc') : (p.gender === 'women' ? 'w-waist' : 'waist');
 const stretch = (i, n = 5) => (n > 3 ? [75, 86, 98, 111, 125] : [86, 100, 114])[i] ?? 100;
 const sizeOf = p => p.sizes.length === 1 ? p.sizes[0] : p.sizes.includes(state.sizes[kind(p)]) ? state.sizes[kind(p)] : null;
-const cm = n => `${Number(n.toFixed(1))} cm`;
+const cm = n => `${Number(n.toFixed(1))} ${t('cm')}`;
 let views = [];
 const WEAR = {                       // what goes with what
   tees: ['jeans', 'jackets', 'hats'], longsleeves: ['jeans', 'overshirts', 'leather'], tanks: ['joggers', 'leggings', 'hoodies'], polos: ['trousers', 'knitwear', 'socks'],
@@ -283,31 +274,31 @@ function product(id, dye) {
   if (!p.colours.includes(dye)) dye = p.start;
   const g = p.gender === 'unisex' ? state.gender : p.gender;
   state.product = { id, dye, size: sizeOf(p) }; state.dyes[id] = dye;
-  document.title = `${p.name} in ${DYES[dye].name.toLowerCase()}, basics.`;
+  document.title = `${inColour(p, dye)}, basics.`;
   const shots = ['front', 'back', 'close'].filter(v => man[id][v]), cut = p.cut, n = p.sizes.length;
   box.innerHTML = `<div class="pdp">
   <div class="look">
-    <div class="track" id="track" tabindex="0" aria-label="Pictures">${shots.map(() => '<div class="shot"></div>').join('')}</div>
-    <div class="views" role="group" aria-label="View">${shots.map((v, i) => `<button type="button" data-v="${i}" aria-pressed="${!i}">${{ front: 'Front', back: 'Back', close: 'Close up' }[v]}</button>`).join('')}</div>
+    <div class="track" id="track" tabindex="0" aria-label="${t('Pictures')}" dir="ltr">${shots.map(() => '<div class="shot"></div>').join('')}</div>
+    <div class="views" role="group" aria-label="${t('View')}">${shots.map((v, i) => `<button type="button" data-v="${i}" aria-pressed="${!i}">${t({ front: 'Front', back: 'Back', close: 'Close up' }[v])}</button>`).join('')}</div>
   </div>
   <div class="info">
-    <a class="back" href="#/${g}/${p.cat}">Back to ${G[g].toLowerCase()}’s ${CATS[p.cat].toLowerCase()}</a>
+    <a class="back" href="#/${g}/${p.cat}">${t('Back to {who} {cat}', { who: ar ? (g === 'men' ? 'الرجال' : 'النساء') : G[g].toLowerCase() + '’s', cat: low(CATS[p.cat]) })}</a>
     <div class="head"><h1>${esc(p.name)}</h1><p class="cost">${kd(p.price)}</p></div>
     <p class="about">${esc(p.about)}</p>
-    <div class="field"><p class="lab">Colour <b id="dye-name">${DYES[dye].name}</b></p><div class="dyes big wrapdyes" id="p-dyes"></div></div>
-    <div class="field"><p class="lab">Size</p><div class="sizes" id="p-sizes" role="group" aria-label="Size">${p.sizes.map((s, i) =>
-      `<button type="button" data-size="${esc(s)}" style="--w:${n > 1 && letters(s) ? stretch(i, n) : 100}%" aria-pressed="false">${esc(s)}</button>`).join('')}</div></div>
+    <div class="field"><p class="lab">${t('Colour')} <b id="dye-name">${DYES[dye].name}</b></p><div class="dyes big wrapdyes" id="p-dyes"></div></div>
+    <div class="field"><p class="lab">${t('Size')}</p><div class="sizes" id="p-sizes" role="group" aria-label="${t('Size')}">${p.sizes.map((s, i) =>
+      `<button type="button" data-size="${esc(s)}" style="--w:${n > 1 && letters(s) ? stretch(i, n) : 100}%" aria-pressed="false">${esc(t(s))}</button>`).join('')}</div></div>
     <div class="buy"><button type="button" class="solid" id="add"></button></div>
-    ${cut ? `<details class="tape" id="tape"><summary>Compare with one you own</summary>
-      <p>Lay yours flat and measure straight across the ${cut.at.toLowerCase()}. The tape on the picture shows the difference.</p>
-      <label for="mine">Yours measures <output id="mine-out"></output></label>
+    ${cut ? `<details class="tape" id="tape"><summary>${t('Compare with one you own')}</summary>
+      <p>${t('Lay yours flat and measure straight across the {at}. The tape on the picture shows the difference.', { at: low(t(cut.at)) })}</p>
+      <label for="mine">${t('Yours measures')} <output id="mine-out"></output></label>
       <input type="range" id="mine" min="${Math.floor(cut.w - 5)}" max="${Math.ceil(cut.w + cut.dw * 4 + 5)}" step="0.5" value="${cut.w + cut.dw}">
       <p id="verdict"></p><button type="button" class="line" id="take"></button></details>
-    <details><summary>Measurements</summary><table><thead><tr><th scope="col">Size</th><th scope="col">${cut.at}, flat</th><th scope="col">Length</th></tr></thead><tbody>${p.sizes.map((s, i) =>
-      `<tr><th scope="row">${esc(s)}</th><td>${cm(cut.w + cut.dw * i)}</td><td>${cm(cut.l + cut.dl * i)}</td></tr>`).join('')}</tbody></table></details>` : ''}
-    <details><summary>Fabric and delivery</summary><p>${esc(p.fabric)}. Pay when it arrives. We call to confirm before it leaves.</p></details>
+    <details><summary>${t('Measurements')}</summary><table><thead><tr><th scope="col">${t('Size')}</th><th scope="col">${t('{at}, flat', { at: t(cut.at) })}</th><th scope="col">${t('Length')}</th></tr></thead><tbody>${p.sizes.map((s, i) =>
+      `<tr><th scope="row">${esc(t(s))}</th><td>${cm(cut.w + cut.dw * i)}</td><td>${cm(cut.l + cut.dl * i)}</td></tr>`).join('')}</tbody></table></details>` : ''}
+    <details><summary>${t('Fabric and delivery')}</summary><p>${esc(p.fabric)}. ${t('Pay when it arrives. We call to confirm before it leaves.')}</p></details>
   </div></div>
-  <section class="pair" aria-labelledby="pair-t"><h2 id="pair-t">Wear it with</h2><ul class="grid" id="pair"></ul></section>`;
+  <section class="pair" aria-labelledby="pair-t"><h2 id="pair-t">${t('Wear it with')}</h2><ul class="grid" id="pair"></ul></section>`;
 
   shots.forEach((v, i) => {
     const s = $$('.shot', box)[i]; s.classList.add(v);
@@ -322,7 +313,7 @@ function product(id, dye) {
   dots($('#p-dyes'), p.colours, dye, d => {
     state.product.dye = state.dyes[id] = d; $('#dye-name').textContent = DYES[d].name;
     views.forEach(k => recolour(k, d, { at: k.view === 'close' ? [.5, .4] : [.5, .35] }));
-    history.replaceState(null, '', `#/p/${id}/${d}`); here = location.hash; document.title = `${p.name} in ${DYES[d].name.toLowerCase()}, basics.`;
+    history.replaceState(null, '', `#/p/${id}/${d}`); here = location.hash; document.title = `${inColour(p, d)}, basics.`;
   });
   const track = $('#track'), tabs = $$('.views button', box);
   track.addEventListener('scroll', () => { const i = Math.round(track.scrollLeft / track.clientWidth); tabs.forEach((b, j) => b.setAttribute('aria-pressed', i === j)); }, { passive: true });
@@ -332,13 +323,13 @@ function product(id, dye) {
   const choose = (s, keep = true) => {
     state.product.size = s; $$('button', sizes).forEach(b => b.setAttribute('aria-pressed', b.dataset.size === s));
     if (keep && s) { state.sizes[kind(p)] = s; store.set('sizes', state.sizes); }
-    add.textContent = s ? `Add to bag, ${kd(p.price)}` : 'Choose a size'; fit();
+    add.textContent = s ? t('Add to bag, {price}', { price: kd(p.price) }) : t('Choose a size'); fit();
   };
   sizes.onclick = e => { const b = e.target.closest('button'); if (b) choose(b.dataset.size); };
   add.onclick = () => {
     const { dye, size } = state.product;
     if (!size) { sizes.classList.remove('nudge'); void sizes.offsetWidth; sizes.classList.add('nudge'); $('button', sizes).focus(); return; }
-    put(id, dye, size); add.textContent = 'Added'; add.classList.add('done');
+    put(id, dye, size); add.textContent = t('Added'); add.classList.add('done');
     setTimeout(() => { if (state.product?.id === id) { add.classList.remove('done'); choose(state.product.size, false); } }, 1500);
   };
 
@@ -347,8 +338,8 @@ function product(id, dye) {
     const mine = +$('#mine').value, i = p.sizes.map((_, j) => Math.abs(cut.w + cut.dw * j - mine)).reduce((a, v, j, l) => v < l[a] ? j : a, 0);
     const w = cut.w + cut.dw * i, diff = w - mine;
     $('#mine-out').textContent = cm(mine);
-    $('#verdict').textContent = Math.abs(diff) < .3 ? `Same as our ${p.sizes[i]}.` : `Closest is ${p.sizes[i]} at ${cm(w)}, ${cm(Math.abs(diff))} ${diff > 0 ? 'wider' : 'narrower'} than yours.`;
-    $('#take').textContent = `Choose ${p.sizes[i]}`; $('#take').onclick = () => { choose(p.sizes[i]); say(`${p.sizes[i]} chosen`); };
+    $('#verdict').textContent = Math.abs(diff) < .3 ? t('Same as our {size}.', { size: p.sizes[i] }) : t(diff > 0 ? 'Closest is {size} at {w}, {d} wider than yours.' : 'Closest is {size} at {w}, {d} narrower than yours.', { size: p.sizes[i], w: cm(w), d: cm(Math.abs(diff)) });
+    $('#take').textContent = t('Choose {size}', { size: p.sizes[i] }); $('#take').onclick = () => { choose(p.sizes[i]); say(t('{size} chosen', { size: p.sizes[i] })); };
     const m = man[id].front, shown = p.sizes.indexOf(state.product.size), real = cut.w + cut.dw * (shown < 0 ? 1 : shown);
     const r = document.createElement('i'); r.className = 'rule'; r.dataset.cm = cm(mine);
     r.style.width = p.bw / m.w * mine / real * 100 + '%';
@@ -366,7 +357,7 @@ function product(id, dye) {
 }
 
 /* ---------- moving between pages ---------- */
-let here = null, storeMod = null;
+let here = null, rackMod = null;
 const scrolls = {};
 history.scrollRestoration = 'manual';
 const open = (id, dye) => { location.hash = `#/p/${id}/${dye}`; };
@@ -387,32 +378,32 @@ function route() {
   for (const [k, sel] of Object.entries(PAGES)) $(sel).hidden = k !== r.page;
   document.body.classList.toggle('home-on', r.page === 'home');
   if (r.page !== 'product') { views.forEach(v => v.free()); views = []; $('#product').innerHTML = ''; state.product = null; }
-  if (r.page !== 'store') storeMod?.close();
+  if (r.page !== 'store') rackMod?.close();
+  document.body.classList.toggle('rack-on', r.page === 'store');
   if (r.page !== 'shop') $('#sections').innerHTML = '';
-  if (r.page !== 'home') $('#cats').innerHTML = '';
   const nav = r.page === 'shop' ? r.g : r.page === 'product' ? (by(r.id).gender === 'unisex' ? state.gender : by(r.id).gender) : r.page;
   $$('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
   $(`[data-nav="${nav}"]`)?.setAttribute('aria-current', 'page');
-  document.title = 'basics. Clothing for men and women';
-  if (r.page === 'home') home();
+  document.title = t('basics. Clothing for men and women');
+  if (r.page === 'home') clearPage();
   else if (r.page === 'shop') { shop(r.g, r.cat); document.title = `${r.cat && CATS[r.cat] ? CATS[r.cat] + ', ' : ''}${G[r.g]}, basics.`; }
-  else if (r.page === 'outfit') { clearPage(); outfitPage(); document.title = 'Build an outfit, basics.'; }
+  else if (r.page === 'outfit') { clearPage(); outfitPage(); document.title = `${t('Build an outfit')}, basics.`; }
   else if (r.page === 'product') product(r.id, r.dye || dyeOf(r.id));
-  else { clearPage(); document.title = 'The store, basics.'; openStore(); }
+  else { clearPage(); document.title = `${t('The rack')}, basics.`; openStore(); }
   // going back returns you to where you were; a new page starts at the top
   const back = was !== null && r.page !== 'product' && scrolls[here] && was.startsWith('#/p/');
   scrollTo(0, back ? scrolls[here] : 0);
 }
 async function openStore() {
   try {
-    storeMod ||= await import('./store.js');
+    rackMod ||= await import('./rack.js');
     if (parse().page !== 'store') return;
-    storeMod.open({ el: $('#store'), man, products: () => products, by, DYES, CATS, kd, esc, catsOf, itemsOf, look, heather, dyeOf, sizeOf,
+    rackMod.open({ el: $('#store'), by, DYES, CATS, kd, esc, catsOf, itemsOf, look, heather, dyeOf, sizeOf,
       setDye: (id, d) => state.dyes[id] = d, setSize: (p, s) => { state.sizes[kind(p)] = s; store.set('sizes', state.sizes); },
       gender: () => state.gender, setGender, put, dots, say, calm });
   } catch (e) {
     console.error(e);
-    $('#store').innerHTML = '<div class="s-load"><b>basics.</b><p>The 3D store couldn’t open on this device. The Men and Women pages have everything.</p></div>';
+    $('#store').innerHTML = `<div class="r-fail"><b>basics.</b><p>${t('The rack couldn’t open on this device. The Men and Women pages have everything.')}</p></div>`;
   }
 }
 addEventListener('hashchange', route);
@@ -423,32 +414,32 @@ function save() { store.set('bag', state.bag); const c = $('#bag-count'), n = co
 function put(id, dye, size) {
   const l = state.bag.find(l => l.id === id && l.dye === dye && l.size === size);
   if (l) l.qty = Math.min(20, l.qty + 1); else state.bag.push({ id, dye, size, qty: 1 });
-  save(); say(`${by(id).name} in ${DYES[dye].name.toLowerCase()}, ${size}, added to bag`);
+  save(); say(t('{line}, added to bag', { line: `${inColour(by(id), dye)}, ${t(size)}` }));
 }
 let bagCloths = [];
 const form = store.get('details', {});
 function bag(step = 'bag', note = '') {
   const b = $('#bag-body'); bagCloths.forEach(k => k.free()); bagCloths = [];
   state.bag = state.bag.filter(l => by(l.id) && DYES[l.dye] && by(l.id).sizes.includes(l.size));
-  const top = (t, back) => `<div class="dhead"><h2 id="bag-title">${t}</h2><button type="button" class="link" data-x="${back ? 'back' : 'close'}">${back ? 'Back to bag' : 'Close'}</button></div>`;
+  const top = (title, back) => `<div class="dhead"><h2 id="bag-title">${title}</h2><button type="button" class="link" data-x="${back ? 'back' : 'close'}">${t(back ? 'Back to bag' : 'Close')}</button></div>`;
   if (step === 'done') {
-    b.innerHTML = `${top('Order placed')}<div class="done-msg"><p class="num">${esc(note.number)}</p><p>That’s your order number. We’ll call ${esc(note.phone)} to confirm, then you pay ${kd(note.total)} when it arrives.</p><button type="button" class="solid" data-x="close">Keep looking</button></div>`;
+    b.innerHTML = `${top(t('Order placed'))}<div class="done-msg"><p class="num">${esc(note.number)}</p><p>${t('That’s your order number. We’ll call {phone} to confirm, then you pay {total} when it arrives.', { phone: `<bdi dir="ltr">${esc(note.phone)}</bdi>`, total: kd(note.total) })}</p><button type="button" class="solid" data-x="close">${t('Keep looking')}</button></div>`;
   } else if (!state.bag.length) {
-    b.innerHTML = `${top('Bag')}<div class="empty"><p>Nothing in here yet. Start with a tee.</p><button type="button" class="solid" data-x="tee">See the T-shirts</button></div>`;
+    b.innerHTML = `${top(t('Bag'))}<div class="empty"><p>${t('Nothing in here yet. Start with a tee.')}</p><button type="button" class="solid" data-x="tee">${t('See the T-shirts')}</button></div>`;
   } else if (step === 'bag') {
-    b.innerHTML = `${top('Bag')}<ul class="lines">${state.bag.map((l, i) => { const p = by(l.id); return `<li data-i="${i}"><a class="thumb" href="#/p/${l.id}/${l.dye}" aria-label="${esc(p.name)}"></a><div><p class="n">${esc(p.name)}</p><p>${p.gender === 'women' ? 'Women’s, ' : p.gender === 'men' ? 'Men’s, ' : ''}${DYES[l.dye].name}, ${esc(l.size)}</p><div class="qty"><button type="button" data-q="-1" aria-label="${l.qty > 1 ? 'One fewer' : 'Remove'}">−</button><span>${l.qty}</span><button type="button" data-q="1" aria-label="One more">+</button></div></div><p class="sum">${kd(p.price * l.qty)}</p></li>`; }).join('')}</ul>
-      <div class="end"><p class="tot"><span>Total</span><b>${kd(total())}</b></p><button type="button" class="solid" data-x="checkout">Check out</button></div>`;
+    b.innerHTML = `${top(t('Bag'))}<ul class="lines">${state.bag.map((l, i) => { const p = by(l.id); return `<li data-i="${i}"><a class="thumb" href="#/p/${l.id}/${l.dye}" aria-label="${esc(p.name)}"></a><div><p class="n">${esc(p.name)}</p><p>${p.gender === 'unisex' ? '' : t(p.gender === 'women' ? 'Women’s' : 'Men’s') + (ar ? '، ' : ', ')}${DYES[l.dye].name}${ar ? '، ' : ', '}${esc(t(l.size))}</p><div class="qty"><button type="button" data-q="-1" aria-label="${t(l.qty > 1 ? 'One fewer' : 'Remove')}">−</button><span>${l.qty}</span><button type="button" data-q="1" aria-label="${t('One more')}">+</button></div></div><p class="sum">${kd(p.price * l.qty)}</p></li>`; }).join('')}</ul>
+      <div class="end"><p class="tot"><span>${t('Total')}</span><b>${kd(total())}</b></p><button type="button" class="solid" data-x="checkout">${t('Check out')}</button></div>`;
     $$('.thumb', b).forEach((el, i) => { const l = state.bag[i], k = cloth(l.id, 'front', l.dye), m = man[l.id].front; Object.assign(k.c.style, m.a > .8 ? { width: '92%' } : { height: '92%' }); el.append(k.c); k.load(); bagCloths.push(k); });
   } else {
     const f = (n, lab, attrs = '') => `<label>${lab}<input name="${n}" value="${esc(form[n] || '')}" ${attrs}></label>`;
-    b.innerHTML = `${top('Delivery', true)}<form id="order" novalidate>
-      ${f('customer', 'Name', 'autocomplete="name" maxlength="80" required')}
-      ${f('phone', 'Mobile number', 'type="tel" inputmode="tel" autocomplete="tel-national" placeholder="8 digits" maxlength="16" required')}
-      ${f('area', 'Area', 'autocomplete="address-level2" placeholder="Salmiya" maxlength="60" required')}
-      ${f('address', 'Block, street and house', 'autocomplete="street-address" maxlength="200" required')}
-      <label>Anything the driver should know (optional)<textarea name="notes" rows="2" maxlength="300">${esc(form.notes || '')}</textarea></label>
+    b.innerHTML = `${top(t('Delivery'), true)}<form id="order" novalidate>
+      ${f('customer', t('Name'), 'autocomplete="name" maxlength="80" required')}
+      ${f('phone', t('Mobile number'), `type="tel" inputmode="tel" autocomplete="tel-national" placeholder="${t('8 digits')}" maxlength="16" required`)}
+      ${f('area', t('Area'), `autocomplete="address-level2" placeholder="${t('Salmiya')}" maxlength="60" required`)}
+      ${f('address', t('Block, street and house'), 'autocomplete="street-address" maxlength="200" required')}
+      <label>${t('Anything the driver should know (optional)')}<textarea name="notes" rows="2" maxlength="300">${esc(form.notes || '')}</textarea></label>
       <p class="err" role="alert" id="err"></p>
-      <div class="end"><p class="tot"><span>Pay on delivery</span><b>${kd(total())}</b></p><button class="solid" id="place">Place order</button></div></form>`;
+      <div class="end"><p class="tot"><span>${t('Pay on delivery')}</span><b>${kd(total())}</b></p><button class="solid" id="place">${t('Place order')}</button></div></form>`;
     $('#order').onsubmit = placeOrder;
     $('#order').oninput = e => { form[e.target.name] = e.target.value; store.set('details', form); e.target.removeAttribute('aria-invalid'); $('#err').textContent = ''; };
   }
@@ -460,13 +451,13 @@ const WHY = {
 };
 async function placeOrder(e) {
   e.preventDefault();
-  const el = e.target, v = Object.fromEntries(new FormData(el)), err = (n, t) => { const m = $('#err'); m.textContent = t; if (n) { el[n].after(m); el[n].setAttribute('aria-invalid', 'true'); el[n].focus(); } else $('.end', el).before(m); m.scrollIntoView({ block: 'nearest' }); };
+  const el = e.target, v = Object.fromEntries(new FormData(el)), err = (n, words) => { const m = $('#err'); m.textContent = t(words); if (n) { el[n].after(m); el[n].setAttribute('aria-invalid', 'true'); el[n].focus(); } else $('.end', el).before(m); m.scrollIntoView({ block: 'nearest' }); };
   const ph = v.phone.replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\D/g, '').replace(/^(00)?965(?=\d{8}$)/, '');
   if (v.customer.trim().length < 2) return err('customer', 'Enter your name.');
   if (!/^[24569]\d{7}$/.test(ph)) return err(...WHY.bad_phone);
   if (v.area.trim().length < 2) return err('area', 'Enter your area.');
   if (v.address.trim().length < 3) return err('address', 'Enter your block, street and house number.');
-  const go = $('#place'); go.disabled = true; go.textContent = 'Placing order'; $('#err').textContent = '';
+  const go = $('#place'); go.disabled = true; go.textContent = t('Placing order'); $('#err').textContent = '';
   try {
     const r = await fetch(`${API}/rpc/basics_place_order`, { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_customer: v.customer, p_phone: ph, p_area: v.area, p_address: v.address, p_notes: v.notes, p_items: state.bag.map(l => ({ product: l.id, colour: l.dye, size: l.size, qty: l.qty })) }) });
@@ -474,7 +465,7 @@ async function placeOrder(e) {
     if (!r.ok) { const w = WHY[j.message]; throw w ? Object.assign(new Error(), { w }) : new Error(); }
     state.bag = []; save(); bag('done', { ...j, phone: ph });
   } catch (x) {
-    go.disabled = false; go.textContent = 'Place order';
+    go.disabled = false; go.textContent = t('Place order');
     err(...(x.w || [null, 'The order didn’t go through. Check your connection and try again. Your bag is saved.']));
   }
 }
@@ -492,12 +483,12 @@ for (const d of $$('dialog')) d.addEventListener('click', e => { if (e.target ==
 const SIZE_NAME = { abc: 'Size', 'w-abc': 'Size', waist: 'Waist', 'w-waist': 'Waist', feet: 'Feet' };
 $('#add-outfit').onclick = () => {
   const ps = ['top', 'bottom'].map(k => [current(k), railDye(k)]);
-  const add = () => { ps.forEach(([p, d]) => put(p.id, d, sizeOf(p))); const b = $('#add-outfit'); b.textContent = 'Added'; b.classList.add('done'); setTimeout(() => { b.classList.remove('done'); outfit(); }, 1500); };
+  const add = () => { ps.forEach(([p, d]) => put(p.id, d, sizeOf(p))); const b = $('#add-outfit'); b.textContent = t('Added'); b.classList.add('done'); setTimeout(() => { b.classList.remove('done'); outfit(); }, 1500); };
   if (ps.every(([p]) => sizeOf(p))) return add();
   const body = $('#sizes-body'), need = ps.map(([p]) => p).filter((p, i, a) => a.findIndex(q => kind(q) === kind(p)) === i);
   const draw = () => {
-    body.innerHTML = `<div class="dhead"><h2 id="sizes-title">Your sizes</h2><button type="button" class="link" data-x>Close</button></div><p class="hint">We’ll remember these on this device.</p>${need.map(p =>
-      `<div class="field"><p class="lab">${SIZE_NAME[kind(p)] || 'Size'}</p><div class="sizes" data-k="${kind(p)}">${p.sizes.map((s, i) => `<button type="button" data-size="${s}" style="--w:${stretch(i)}%" aria-pressed="${state.sizes[kind(p)] === s}">${s}</button>`).join('')}</div></div>`).join('')}<button type="button" class="solid" ${need.every(sizeOf) ? '' : 'disabled'}>Add outfit to bag</button>`;
+    body.innerHTML = `<div class="dhead"><h2 id="sizes-title">${t('Your sizes')}</h2><button type="button" class="link" data-x>${t('Close')}</button></div><p class="hint">${t('We’ll remember these on this device.')}</p>${need.map(p =>
+      `<div class="field"><p class="lab">${t(SIZE_NAME[kind(p)] || 'Size')}</p><div class="sizes" data-k="${kind(p)}">${p.sizes.map((s, i) => `<button type="button" data-size="${s}" style="--w:${stretch(i)}%" aria-pressed="${state.sizes[kind(p)] === s}">${t(s)}</button>`).join('')}</div></div>`).join('')}<button type="button" class="solid" ${need.every(sizeOf) ? '' : 'disabled'}>${t('Add outfit to bag')}</button>`;
   };
   draw(); $('#sizes').showModal();
   body.onclick = e => {
@@ -509,6 +500,9 @@ $('#add-outfit').onclick = () => {
 };
 
 /* ---------- start ---------- */
+$('#lang').textContent = ar ? 'English' : 'العربية';
+$('#lang').lang = ar ? 'en' : 'ar';
+$('#lang').onclick = () => setLang(ar ? 'en' : 'ar');
 save(); route();
 document.documentElement.classList.add('ready');
 
@@ -516,7 +510,7 @@ document.documentElement.classList.add('ready');
 fetch(`${API}/basics_products?select=id,name,price,fabric,about,sizes,colours&order=sort`, { headers: { apikey: KEY } })
   .then(r => r.ok ? r.json() : Promise.reject()).then(rows => {
     const live = new Map(rows.map(r => [r.id, r]));
-    const next = PRODUCTS.filter(p => man[p.id]?.front && live.has(p.id)).map(p => ({ ...p, ...live.get(p.id), price: +live.get(p.id).price }));
+    const next = PRODUCTS.filter(p => man[p.id]?.front && live.has(p.id)).map(p => localise({ ...p, ...live.get(p.id), price: +live.get(p.id).price }));
     if (!next.length) return;
     const sig = l => JSON.stringify(l.map(p => [p.id, p.name, p.price, p.sizes, p.colours]));
     const same = sig(next) === sig(products);

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>basics. Clothing for men and women</title>
-<meta name="claude:search" content="Online store for basics, a clothing brand. Men’s and women’s sections, change colours on the product cards, swipe tops and bottoms to build an outfit, walk through a 3D store, fill a bag and order with payment on delivery.">
-<meta name="description" content="Basics for men and women. Change any colour, build an outfit, walk the store, pay on delivery in Kuwait.">
-<meta name="theme-color" content="#d9d9d5">
+<meta name="claude:search" content="Online store for basics, a clothing brand, in English and Arabic. Men’s and women’s sections, change colours on the product cards, swipe tops and bottoms to build an outfit, browse an endless 3D clothing rail, fill a bag and order with payment on delivery.">
+<meta name="description" content="Basics for men and women. Change any colour, build an outfit, browse the rail, pay on delivery in Kuwait.">
+<meta name="theme-color" content="#f1efec">
 <meta property="og:title" content="basics.">
 <meta property="og:description" content="Basics for men and women.">
 <meta property="og:type" content="website">
@@ -16,51 +16,77 @@
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preload" href="fonts/mona-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
+<script>try{var l=localStorage.getItem("basics.lang")||(/^ar\b/i.test(navigator.language)?"ar":"en");if(l==="ar"){document.documentElement.lang="ar";document.documentElement.dir="rtl"}}catch(e){}</script>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
 </head>
 <body>
-<a class="skip" href="#main">Skip to the clothes</a>
+<a class="skip" href="#main" data-t="Skip to the content">Skip to the content</a>
 
 <header class="bar" id="bar">
-  <a class="mark" href="#/" aria-label="basics, home">basics.</a>
-  <nav class="nav" aria-label="Main">
-    <a href="#/" data-nav="home">Home</a>
-    <a href="#/men" data-nav="men">Men</a>
-    <a href="#/women" data-nav="women">Women</a>
-    <a href="#/outfit" data-nav="outfit">Outfit</a>
-    <a href="#/store" data-nav="store">Store</a>
+  <a class="mark" href="#/" aria-label="basics, home" data-ta="basics, home" dir="ltr">basics.</a>
+  <nav class="nav" aria-label="Main" data-ta="Main">
+    <a href="#/" data-nav="home" data-t="Home">Home</a>
+    <a href="#/men" data-nav="men" data-t="Men">Men</a>
+    <a href="#/women" data-nav="women" data-t="Women">Women</a>
+    <a href="#/outfit" data-nav="outfit" data-t="Outfit">Outfit</a>
+    <a href="#/store" data-nav="store" data-t="Store">Store</a>
   </nav>
-  <button class="link" type="button" id="open-bag">Bag <span id="bag-count" class="count">0</span></button>
+  <div class="ends">
+    <button class="link lang" type="button" id="lang"></button>
+    <button class="link" type="button" id="open-bag"><span data-t="Bag">Bag</span> <span id="bag-count" class="count">0</span></button>
+  </div>
 </header>
 
 <div id="main" tabindex="-1">
 <main id="home" hidden>
-  <h1 class="giant">basics.</h1>
-  <div class="seg" role="group" aria-label="Shop for"><button type="button" data-g="men">Men</button><button type="button" data-g="women">Women</button></div>
-  <ul class="cats" id="cats"></ul>
+  <section class="ad-hero">
+    <picture><source media="(max-width: 760px)" srcset="img/hero-tall.webp" width="900" height="1350"><img src="img/hero-wide.webp" width="2040" height="940" alt="A rail of basics in a sunlit white room" data-alt="A rail of basics in a sunlit white room" fetchpriority="high"></picture>
+    <div class="ad-words">
+      <h1 dir="ltr">basics.</h1>
+      <p data-t="What you wear every day.">What you wear every day.</p>
+      <a class="solid" href="#/store" data-t="Walk the rack">Walk the rack</a>
+    </div>
+  </section>
+  <section class="ad-duo">
+    <figure class="tall"><img src="img/close.webp" width="1000" height="1250" loading="lazy" alt="Close view of a cable knit sweater" data-alt="Close view of a cable knit sweater"><figcaption data-t="Look closely.">Look closely.</figcaption></figure>
+    <figure class="low"><img src="img/wall.webp" width="1000" height="1250" loading="lazy" alt="A jacket hanging on a white wall" data-alt="A jacket hanging on a white wall"><figcaption data-t="Own less. Wear it more.">Own less. Wear it more.</figcaption></figure>
+  </section>
+  <section class="ad-band">
+    <p data-t="Nine colours that go together.">Nine colours that go together.</p>
+    <img src="img/colours.webp" width="1920" height="800" loading="lazy" alt="Nine T-shirts in nine colours on one rail" data-alt="Nine T-shirts in nine colours on one rail">
+  </section>
+  <section class="ad-pair">
+    <a href="#/men"><img src="img/him.webp" width="1000" height="1250" loading="lazy" alt=""><span data-t="For him">For him</span></a>
+    <a href="#/women"><img src="img/her.webp" width="1000" height="1250" loading="lazy" alt=""><span data-t="For her">For her</span></a>
+  </section>
+  <section class="ad-end">
+    <h2 data-t="Plain clothes, cut well.">Plain clothes, cut well.</h2>
+    <a class="solid" href="#/store" data-t="Walk the rack">Walk the rack</a>
+    <p data-t="Pay when it arrives. Kuwait.">Pay when it arrives. Kuwait.</p>
+  </section>
 </main>
 
 <main id="shop" hidden>
   <div class="shop-head"><h1 id="shop-title"></h1><p id="shop-count"></p></div>
-  <div class="tools"><div class="tabs" id="tabs" role="group" aria-label="Show"></div></div>
+  <div class="tools"><div class="tabs" id="tabs" role="group" aria-label="Show" data-ta="Show"></div></div>
   <div id="sections"></div>
-  <footer class="foot"><p>Pay when it arrives, in Kuwaiti dinar. We call to confirm every order before it leaves.</p></footer>
+  <footer class="foot"><p data-t="Pay when it arrives, in Kuwaiti dinar. We call to confirm every order before it leaves.">Pay when it arrives, in Kuwaiti dinar. We call to confirm every order before it leaves.</p></footer>
 </main>
 
 <main id="outfit-page" hidden>
-  <section class="hero" aria-label="Build an outfit">
-    <div class="intro"><h1>Build an outfit</h1><div class="seg" role="group" aria-label="Outfit for"><button type="button" data-og="men">Men</button><button type="button" data-og="women">Women</button></div></div>
-    <div class="floor" id="floor">
-      <div class="rail bottom" id="rail-bottom" role="group" aria-label="Bottoms"></div>
-      <div class="rail top" id="rail-top" role="group" aria-label="Tops and layers"></div>
-      <button class="step prev top" type="button" data-rail="top" data-by="-1" aria-label="Previous top"></button>
-      <button class="step next top" type="button" data-rail="top" data-by="1" aria-label="Next top"></button>
-      <button class="step prev bottom" type="button" data-rail="bottom" data-by="-1" aria-label="Previous bottoms"></button>
-      <button class="step next bottom" type="button" data-rail="bottom" data-by="1" aria-label="Next bottoms"></button>
+  <section class="hero" aria-label="Build an outfit" data-ta="Build an outfit">
+    <div class="intro"><h1 data-t="Build an outfit">Build an outfit</h1><div class="seg" role="group" aria-label="Outfit for" data-ta="Outfit for"><button type="button" data-og="men" data-t="Men">Men</button><button type="button" data-og="women" data-t="Women">Women</button></div></div>
+    <div class="floor" id="floor" dir="ltr">
+      <div class="rail bottom" id="rail-bottom" role="group" aria-label="Bottoms" data-ta="Bottoms"></div>
+      <div class="rail top" id="rail-top" role="group" aria-label="Tops and layers" data-ta="Tops and layers"></div>
+      <button class="step prev top" type="button" data-rail="top" data-by="-1" aria-label="Previous top" data-ta="Previous top"></button>
+      <button class="step next top" type="button" data-rail="top" data-by="1" aria-label="Next top" data-ta="Next top"></button>
+      <button class="step prev bottom" type="button" data-rail="bottom" data-by="-1" aria-label="Previous bottoms" data-ta="Previous bottoms"></button>
+      <button class="step next bottom" type="button" data-rail="bottom" data-by="1" aria-label="Next bottoms" data-ta="Next bottoms"></button>
     </div>
     <div class="outfit">
-      <div class="pick"><div class="who"><select id="top-cat" aria-label="Kind of top"></select><a id="top-name" href="#"></a></div><div class="dyes wrapdyes" id="top-dyes"></div></div>
-      <div class="pick"><div class="who"><select id="bottom-cat" aria-label="Kind of bottoms"></select><a id="bottom-name" href="#"></a></div><div class="dyes wrapdyes" id="bottom-dyes"></div></div>
+      <div class="pick"><div class="who"><select id="top-cat" aria-label="Kind of top" data-ta="Kind of top"></select><a id="top-name" href="#"></a></div><div class="dyes wrapdyes" id="top-dyes"></div></div>
+      <div class="pick"><div class="who"><select id="bottom-cat" aria-label="Kind of bottoms" data-ta="Kind of bottoms"></select><a id="bottom-name" href="#"></a></div><div class="dyes wrapdyes" id="bottom-dyes"></div></div>
       <button class="solid" type="button" id="add-outfit"></button>
     </div>
   </section>

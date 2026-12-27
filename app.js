@@ -1,5 +1,5 @@
 import { Cloth } from './engine.js';
-import { API, KEY, DYES, PRODUCTS, CUT, LINE, LOOK, FUZZY, PAIR } from './data.js';
+import { API, KEY, DYES, CATS, ORDER, PRODUCTS } from './data.js';
 
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -10,63 +10,127 @@ const store = {
 };
 const say = t => { $('#say').textContent = ''; setTimeout(() => $('#say').textContent = t, 30); };
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
+const G = { men: 'Men', women: 'Women' };
 
 const man = await (await fetch('g/manifest.json')).json();
 let products = PRODUCTS.filter(p => man[p.id]?.front);
-const by = id => products.find(p => p.id === id);
-const look = (id, dye) => {
-  const l = LOOK(id);
-  if (id === 'boxers' && ['white', 'sky', 'sand', 'grey'].includes(dye)) l.trim = '#1b1c1e';
-  return l;
-};
-const heather = (id, dye) => FUZZY.has(id) ? DYES[dye].heather || 0 : 0;
+let index = new Map(products.map(p => [p.id, p]));
+const by = id => index.get(id);
+const inGender = (p, g) => p.gender === g || p.gender === 'unisex';
+const catsOf = g => ORDER[g].filter(c => products.some(p => p.cat === c && inGender(p, g)));
+const itemsOf = (g, c) => products.filter(p => p.cat === c && inGender(p, g));
 
 const state = {
-  bag: store.get('bag', []), sizes: store.get('sizes', {}), all: null, tab: 'all',
-  top: { i: 0, dye: 'white' }, bottom: { i: 0, dye: 'navy' }, place: 'hero', product: null,
+  bag: store.get('bag', []), sizes: store.get('sizes', {}), dyes: {}, gender: store.get('gender', 'men'), product: null,
+  top: { i: 0, dye: null }, bottom: { i: 0, dye: null }, outfit: null,
 };
+const dyeOf = id => state.dyes[id] || by(id).start;
+const setGender = g => { state.gender = g; store.set('gender', g); };
 
 /* ---------- garments ---------- */
+const look = (p, dye) => ({
+  trim: p.id === 'boxers' && ['white', 'sky', 'sand', 'grey'].includes(dye) ? '#1b1c1e' : p.trim || '#ebe8df',
+  wash: p.wash || 0, sheen: p.sheen || 0,
+});
+const heather = (p, dye) => p.fuzzy ? DYES[dye].heather || 0 : 0;
+const label = (p, dye, view) => `${DYES[dye].name} ${p.name.toLowerCase()}, ${{ front: 'front', back: 'back', close: 'close up' }[view]}`;
 function cloth(id, view, dye, opt = {}) {
-  const c = document.createElement('canvas');
-  c.className = 'cloth'; c.setAttribute('role', 'img');
-  c.setAttribute('aria-label', `${DYES[dye].name} ${by(id).name.toLowerCase()}, ${{ front: 'front', back: 'back', close: 'close up' }[view]}`);
+  const p = by(id), c = document.createElement('canvas');
+  c.className = 'cloth'; c.setAttribute('role', 'img'); c.setAttribute('aria-label', label(p, dye, view));
   c.style.aspectRatio = man[id][view].a; c.style.setProperty('--a', man[id][view].a);
-  const k = new Cloth(c, `g/${id}-${view}`, DYES[dye].hex, look(id, dye), opt);
-  k.heather = heather(id, dye); k.id = id; k.view = view; k.colour = dye;
+  const k = new Cloth(c, `g/${id}-${view}`, DYES[dye].hex, look(p, dye), opt);
+  k.heather = heather(p, dye); k.id = id; k.view = view; k.colour = dye;
   if (view !== 'front') k.noSmall = true;
   return k;
 }
 function recolour(k, dye, opt = {}) {
-  k.colour = dye; k.look = look(k.id, dye);
-  k.dye(DYES[dye].hex, { heather: heather(k.id, dye), ...opt });
-  k.c.setAttribute('aria-label', k.c.getAttribute('aria-label').replace(/^\S+/, DYES[dye].name));
+  const p = by(k.id);
+  k.colour = dye; k.look = look(p, dye);
+  k.dye(DYES[dye].hex, { heather: heather(p, dye), ...opt });
+  k.c.setAttribute('aria-label', label(p, dye, k.view));
 }
-function dots(el, current, pick, name) {
-  el.innerHTML = Object.entries(DYES).map(([k, d]) =>
-    `<button type="button" class="dot" data-dye="${k}" style="--d:${d.hex}" aria-pressed="${k === current}" aria-label="${name ? name + ', ' : ''}${d.name}"></button>`).join('');
+function dots(el, colours, current, pick, name) {
+  el.innerHTML = colours.map(k =>
+    `<button type="button" class="dot" data-dye="${k}" style="--d:${DYES[k].hex}" aria-pressed="${k === current}" aria-label="${name ? esc(name) + ', ' : ''}${DYES[k].name}"></button>`).join('');
   el.onclick = e => { const b = e.target.closest('.dot'); if (b) { mark(el, b.dataset.dye); pick(b.dataset.dye); } };
 }
 const mark = (el, dye) => $$('.dot', el).forEach(b => b.setAttribute('aria-pressed', b.dataset.dye === dye));
+const fitSpot = (k, id) => {          // wide things fill the width, tall things the height, small things stay small
+  const m = man[id].front, big = Math.max(m.w / .97, m.h), f = Math.min(1, (big / 1.12) ** .5);
+  Object.assign(k.c.style, m.w / m.h > .97 ? { width: f * 100 + '%' } : { height: f * 100 + '%' });
+};
 
-function ground() {
-  const dye = state.product ? state.product.dye : state.place === 'wardrobe' && state.all ? state.all : state.top.dye;
-  const g = DYES[dye].ground;
-  document.documentElement.style.setProperty('--ground', g);
-  $('meta[name=theme-color]').content = g;
+/* garments on the page are only downloaded and drawn when they are near the screen */
+const seen = new IntersectionObserver(es => es.forEach(e => {
+  const t = e.target._cloth; if (!t || t.dead) return; t.visible = e.isIntersecting;
+  if (e.isIntersecting) { if (!t.asked) { t.asked = true; t.load(); } else t.draw(); }
+}), { rootMargin: '400px' });
+const pageCloths = [];
+function lazy(k, spot) { fitSpot(k, k.id); spot.append(k.c); k.c._cloth = k; pageCloths.push(k); seen.observe(k.c); }
+function clearPage() { pageCloths.splice(0).forEach(k => { seen.unobserve(k.c); k.free(); }); }
+
+/* a product card: picture, name, price and its colours, all changeable without leaving the page */
+function card(p) {
+  const li = document.createElement('li'), dye = dyeOf(p.id);
+  li.className = 'card';
+  li.innerHTML = `<a href="#/p/${p.id}/${dye}"><span class="spot"></span><span class="name">${esc(p.name)}</span><span class="price">${kd(p.price)}</span></a><div class="dyes"></div>`;
+  const k = cloth(p.id, 'front', dye), a = $('a', li);
+  lazy(k, $('.spot', li));
+  dots($('.dyes', li), p.colours, dye, d => {
+    state.dyes[p.id] = d; recolour(k, d, { at: [.5, .2] }); a.href = `#/p/${p.id}/${d}`; say(`${p.name} in ${DYES[d].name.toLowerCase()}`);
+  }, p.name);
+  return li;
 }
 
-/* ---------- hero: two rails of clothes on one floor ---------- */
-const TOPS = ['tee', 'sweatshirt', 'shirt', 'hoodie', 'polo', 'overshirt', 'longsleeve', 'tank'], BOTTOMS = ['chinos', 'jeans', 'joggers', 'shorts'];
+/* ---------- home: the name and the kinds of clothing ---------- */
+const FACE = {
+  men: { tees: 'tee-pocket', leather: 'leather-biker', jeans: 'jeans', knitwear: 'knit-cable', jackets: 'jacket-puffer', hoodies: 'hoodie', shirts: 'shirt-flannel' },
+  women: { dresses: 'w-dress-slip', leather: 'w-leather-biker', knitwear: 'w-knit', jeans: 'w-jeans-wide', jackets: 'w-blazer', skirts: 'w-skirt-pleat' },
+};
+function home() {
+  const g = state.gender, ul = $('#cats'); clearPage(); ul.innerHTML = '';
+  $$('[data-g]').forEach(b => b.setAttribute('aria-pressed', b.dataset.g === g));
+  catsOf(g).forEach(c => {
+    const list = itemsOf(g, c), p = by(FACE[g][c]) || list[0], li = document.createElement('li');
+    li.innerHTML = `<a href="#/${g}/${c}"><span class="spot"></span><span class="name">${CATS[c]}</span></a>`;
+    lazy(cloth(p.id, 'front', p.start), $('.spot', li)); ul.append(li);
+  });
+}
+$('#home .seg').onclick = e => { const b = e.target.closest('[data-g]'); if (b) { setGender(b.dataset.g); home(); } };
+
+/* ---------- men and women ---------- */
+function shop(g, cat) {
+  const cats = catsOf(g); if (!cats.includes(cat)) cat = null;
+  clearPage(); setGender(g);
+  $('#shop-title').textContent = G[g];
+  $('#tabs').innerHTML = [null, ...cats].map(c => `<a href="#/${g}${c ? '/' + c : ''}" aria-current="${c === cat}">${c ? CATS[c] : 'Everything'}</a>`).join('');
+  const box = $('#sections'); box.innerHTML = '';
+  let n = 0;
+  (cat ? [cat] : cats).forEach(c => {
+    const list = itemsOf(g, c); n += list.length;
+    const s = document.createElement('section'); s.className = 'group';
+    s.innerHTML = `<h2>${CATS[c]}</h2><ul class="grid"></ul>`;
+    list.forEach(p => $('ul', s).append(card(p)));
+    box.append(s);
+  });
+  $('#shop-count').textContent = `${n} ${n === 1 ? 'piece' : 'pieces'}`;
+  const on = $('#tabs [aria-current=true]'), bar = $('#tabs');
+  bar.scrollLeft = on.offsetLeft - bar.clientWidth / 2 + on.offsetWidth / 2;
+}
+
+/* ---------- outfit: two rails of clothes on one floor ---------- */
+const TOPS = ['tees', 'shirts', 'knitwear', 'hoodies', 'sweatshirts', 'halfzips', 'leather', 'jackets', 'overshirts', 'polos', 'longsleeves', 'tanks'];
+const BOTTOMS = ['jeans', 'trousers', 'joggers', 'shorts', 'skirts', 'leggings'];
 const rails = {};
 class Rail {
-  constructor(key, ids) {
-    this.key = key; this.el = $(`#rail-${key}`); this.ids = ids.filter(by); this.pos = this.goal = 0; this.v = 0;
-    this.items = this.ids.map(id => { const k = cloth(id, 'front', state[key].dye); this.el.append(k.c); k.c.draggable = false; return k; });
-    this.drag();
+  constructor(key) { this.key = key; this.el = $(`#rail-${key}`); this.ids = []; this.items = []; this.pos = this.goal = 0; this.v = 0; this.drag(); }
+  fill(ids, at) {
+    cancelAnimationFrame(this.raf); this.raf = 0; this.items.forEach(k => k.free()); this.el.innerHTML = '';
+    this.ids = ids; this.pos = this.goal = at; this.v = 0; this.told = false; state[this.key].i = at;
+    this.items = ids.map(id => { const k = cloth(id, 'front', state[this.key].dye || dyeOf(id)); this.el.append(k.c); k.c.draggable = false; k.c.style.visibility = 'hidden'; return k; });
   }
   layout(scale, waist, gap) {
-    this.gap = gap; this.scale = scale;
+    this.gap = gap; this.scale = scale; this.waist = waist;
     this.items.forEach(k => {
       const m = man[k.id].front, room = 6, drop = .075 * scale;
       let f = 1, y;
@@ -74,7 +138,10 @@ class Rail {
         const tall = (m.b[3] - m.b[1]) * m.h * scale, hem = waist + .085 * scale, over = tall + room - hem;
         const low = Math.max(0, Math.min(drop, over)); f = Math.min(1, (hem + low - room) / tall);
         y = hem + low - m.b[3] * m.h * scale * f;
-      } else y = waist - m.b[1] * m.h * scale;
+      } else {
+        const tall = (m.b[3] - m.b[1]) * m.h * scale, space = this.floor - waist - 4;
+        f = Math.min(1, space / tall); y = waist - m.b[1] * m.h * scale * f;
+      }
       const w = m.w * scale * f, h = m.h * scale * f;
       Object.assign(k.c.style, { width: w + 'px', height: h + 'px' });
       k.x0 = -(m.b[0] + m.b[2]) / 2 * w; k.y0 = y;
@@ -83,12 +150,13 @@ class Rail {
     this.place();
   }
   place() {
-    const n = this.items.length, at = Math.round(this.pos);
+    const n = this.items.length; if (!n || !this.gap) return;
+    const at = Math.round(this.pos);
     this.items.forEach((k, i) => {
       let d = ((i - this.pos) % n + n) % n; if (d > n / 2) d -= n;
-      const seen = Math.abs(d) < 1.35;
-      k.visible = seen; k.c.style.visibility = seen ? 'visible' : 'hidden';
-      if (seen) {
+      const see = Math.abs(d) < 1.35;
+      k.visible = see; k.c.style.visibility = see ? 'visible' : 'hidden';
+      if (see) {
         k.c.style.transform = `translate3d(${(k.x0 + d * this.gap).toFixed(1)}px,${k.y0.toFixed(1)}px,0)`;
         k.c.style.opacity = Math.max(0, 1 - Math.max(0, Math.abs(d) - .12) * (this.fade ?? .5)).toFixed(3);
         if (!k.asked) { k.asked = true; k.load(); }
@@ -113,7 +181,7 @@ class Rail {
     };
     this.raf = requestAnimationFrame(f);
   }
-  settled() { const k = this.items[state[this.key].i]; k.upgrade(); }
+  settled() { this.items[state[this.key].i]?.upgrade(); }
   drag() {
     let sx, sp, lx, lt, moved, id = null;
     const box = $('#floor');
@@ -134,95 +202,101 @@ class Rail {
     });
     const up = e => {
       if (e.pointerId !== id) return; id = null; box.classList.remove('held');
-      if (!moved) { if (e.type === 'pointerup' && Math.abs(e.clientX - box.getBoundingClientRect().left - box.clientWidth / 2) < this.gap * .42) open(this.ids[state[this.key].i], state[this.key].dye); return; }
+      if (!moved) { if (e.type === 'pointerup' && Math.abs(e.clientX - box.getBoundingClientRect().left - box.clientWidth / 2) < this.gap * .42) { const p = this.ids[state[this.key].i]; open(p, state[this.key].dye || dyeOf(p)); } return; }
       this.held = false; const flick = -this.vx * 190 / this.gap;
       this.goal = Math.round(this.pos + Math.max(-1, Math.min(1, flick)));
       this.v = -this.vx * 1000 / this.gap; this.run();
     };
     addEventListener('pointerup', up); addEventListener('pointercancel', up);
   }
-  dye(d, opt) { this.items.forEach((k, i) => recolour(k, d, i === state[this.key].i ? opt : { now: !k.visible, ...opt })); }
+  dye(d, opt) { this.items.forEach((k, i) => { if (by(k.id).colours.includes(d)) recolour(k, d, i === state[this.key].i ? opt : { now: !k.visible, ...opt }); }); }
 }
-function layoutHero() {
-  const f = $('#floor'), W = f.clientWidth, H = f.clientHeight; if (!W || !H) return;
-  const wide = innerWidth >= 900, scale = Math.min(H / 1.735, W / (wide ? 1.12 : .98)), used = 1.735 * scale;
+function layoutOutfit() {
+  const f = $('#floor'), W = f.clientWidth, H = f.clientHeight; if (!W || !H || !rails.top) return;
+  const wide = innerWidth >= 900, scale = Math.min(H / 1.775, W / (wide ? 1.12 : .98)), used = 1.775 * scale;
   const waist = (H - used) / 2 + .685 * scale;
+  rails.bottom.floor = H;
   for (const k of ['top', 'bottom']) { rails[k].split = waist + .06 * scale; rails[k].fade = wide ? .8 : .45; }
   const gap = Math.max(W * (wide ? .92 : .98), scale * 1.16);
   rails.top.layout(scale, waist, gap); rails.bottom.layout(scale, waist, wide ? gap : W * .8);
   f.style.setProperty('--top-y', waist - .3 * scale + 'px'); f.style.setProperty('--bottom-y', waist + .5 * scale + 'px');
 }
 const current = k => by(rails[k]?.ids[state[k].i]);
+const railDye = k => { const p = current(k); return state[k].dye && p.colours.includes(state[k].dye) ? state[k].dye : dyeOf(p.id); };
+let dotsFor = {};
 function outfit() {
-  if (!rails.top || !rails.bottom) return;
+  if (!rails.top?.items.length || !rails.bottom?.items.length) return;
   let sum = 0;
   for (const k of ['top', 'bottom']) {
-    const p = current(k), a = $(`#${k}-name`); sum += p.price;
-    a.innerHTML = `<b>${esc(p.name)}</b> <span>${kd(p.price)}</span>`; a.href = `#/${p.id}/${state[k].dye}`;
+    const p = current(k); if (!p) return;
+    const a = $(`#${k}-name`), dye = railDye(k); sum += p.price;
+    a.innerHTML = `<b>${esc(p.name)}</b> <span>${kd(p.price)}</span>`; a.href = `#/p/${p.id}/${dye}`;
+    $(`#${k}-cat`).value = p.cat;
+    const key = p.colours.join();
+    if (dotsFor[k] !== key) {
+      dotsFor[k] = key;
+      dots($(`#${k}-dyes`), p.colours, dye, d => { state[k].dye = d; rails[k].dye(d, { at: k === 'top' ? [.5, .3] : [.5, .1] }); outfit(); }, k === 'top' ? 'Top' : 'Bottoms');
+    } else mark($(`#${k}-dyes`), dye);
   }
   $('#add-outfit').textContent = `Add outfit, ${kd(sum)}`;
 }
-
-/* ---------- wardrobe ---------- */
-const START = { tee: 'white', longsleeve: 'navy', tank: 'grey', polo: 'olive', shirt: 'sky', sweatshirt: 'wine', hoodie: 'grey', overshirt: 'olive', chinos: 'sand', jeans: 'navy', joggers: 'grey', shorts: 'navy', boxers: 'black', socks: 'white', beanie: 'wine' };
-const TABS = { all: 'All', tops: 'Tops', layers: 'Layers', bottoms: 'Bottoms', underneath: 'Underneath' };
-let tiles = [];
-const seen = new IntersectionObserver(es => es.forEach(e => {
-  const t = e.target._tile; t.visible = e.isIntersecting;
-  if (e.isIntersecting) { if (!t.asked) { t.asked = true; t.load(); } else t.draw(); }
-}), { rootMargin: '300px' });
-function wardrobe() {
-  $('#tabs').innerHTML = Object.entries(TABS).map(([k, n]) => `<button type="button" data-tab="${k}" aria-pressed="${state.tab === k}">${n}</button>`).join('');
-  const g = $('#grid'); tiles.forEach(t => { seen.unobserve(t.c); t.free(); }); tiles = []; g.innerHTML = '';
-  products.filter(p => state.tab === 'all' || p.category === state.tab).forEach(p => {
-    const dye = state.all || START[p.id], m = man[p.id].front, li = document.createElement('li');
-    li.innerHTML = `<a href="#/${p.id}/${dye}"><span class="spot"></span><span class="name">${esc(p.name)}</span><span class="price">${kd(p.price)}</span></a>`;
-    const k = cloth(p.id, 'front', dye), big = Math.max(m.w / .97, m.h), f = Math.min(1, (big / 1.12) ** .5);
-    Object.assign(k.c.style, m.w / m.h > .97 ? { width: f * 100 + '%' } : { height: f * 100 + '%' });
-    k.link = $('a', li); $('.spot', li).append(k.c); k.c._tile = k; g.append(li); tiles.push(k); seen.observe(k.c);
-  });
+const START = { men: { top: ['tees', 'white'], bottom: ['jeans', 'navy'] }, women: { top: ['knitwear', 'white'], bottom: ['jeans', 'sky'] } };
+function outfitPage() {
+  const g = state.gender;
+  $$('[data-og]').forEach(b => b.setAttribute('aria-pressed', b.dataset.og === g));
+  if (!rails.top) { rails.top = new Rail('top'); rails.bottom = new Rail('bottom'); new ResizeObserver(() => layoutOutfit()).observe($('#floor')); }
+  if (state.outfit !== g) {
+    state.outfit = g; dotsFor = {};
+    for (const [k, order] of [['top', TOPS], ['bottom', BOTTOMS]]) {
+      const cats = order.filter(c => itemsOf(g, c).length), ids = cats.flatMap(c => itemsOf(g, c).map(p => p.id));
+      const [first, dye] = START[g][k];
+      state[k].dye = null; state.dyes[itemsOf(g, first)[0]?.id] ??= dye;
+      $(`#${k}-cat`).innerHTML = cats.map(c => `<option value="${c}">${CATS[c]}</option>`).join('');
+      $(`#${k}-cat`).onchange = e => { const r = rails[k], at = r.ids.findIndex(id => by(id).cat === e.target.value); state[k].dye = null; r.pos = r.goal = at; r.v = 0; r.told = false; r.place(); r.settled(); };
+      rails[k].fill(ids, Math.max(0, ids.findIndex(id => by(id).cat === first)));
+    }
+  }
+  requestAnimationFrame(() => { layoutOutfit(); outfit(); rails.top.settled(); rails.bottom.settled(); });
 }
-$('#tabs').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return; state.tab = b.dataset.tab;
-  if (document.startViewTransition && !calm.matches) { const vt = document.startViewTransition(wardrobe); vt.ready.catch(() => {}); vt.finished.catch(() => {}); } else wardrobe();
-};
-function dyeAll(d, e) {
-  state.all = d; $('#dye-label').textContent = `All in ${DYES[d].name.toLowerCase()}`;
-  const o = $('#all-dyes').getBoundingClientRect();
-  tiles.forEach(k => {
-    const r = k.c.getBoundingClientRect(), dist = Math.hypot(r.left + r.width / 2 - o.left - o.width / 2, r.top + r.height / 2 - o.top);
-    recolour(k, d, { delay: Math.min(900, dist * .55), at: [.5, .05], now: !k.visible });
-    k.link.href = `#/${k.id}/${d}`;
-  });
-  ground(); say(`Everything shown in ${DYES[d].name.toLowerCase()}`);
-}
+$('#outfit-page .seg').onclick = e => { const b = e.target.closest('[data-og]'); if (b) { setGender(b.dataset.og); outfitPage(); } };
+$$('.step').forEach(b => b.onclick = () => { state[b.dataset.rail].dye = state[b.dataset.rail].dye; rails[b.dataset.rail].go(+b.dataset.by); });
 
 /* ---------- product ---------- */
-const letters = s => ['S', 'M', 'L', 'XL', 'XXL'].includes(s);
-const kind = p => p.sizes.length === 1 ? 'one' : letters(p.sizes[0]) ? 'abc' : p.id === 'socks' ? 'feet' : 'waist';
-const stretch = i => [75, 86, 98, 111, 125][i] ?? 100;
+const letters = s => ['XS', 'S', 'M', 'L', 'XL', 'XXL'].includes(s);
+const kind = p => p.sizes.length === 1 ? 'one' : p.cat === 'socks' ? 'feet' : letters(p.sizes[0]) ? (p.gender === 'women' ? 'w-abc' : 'abc') : (p.gender === 'women' ? 'w-waist' : 'waist');
+const stretch = (i, n = 5) => (n > 3 ? [75, 86, 98, 111, 125] : [86, 100, 114])[i] ?? 100;
 const sizeOf = p => p.sizes.length === 1 ? p.sizes[0] : p.sizes.includes(state.sizes[kind(p)]) ? state.sizes[kind(p)] : null;
 const cm = n => `${Number(n.toFixed(1))} cm`;
 let views = [];
+const WEAR = {                       // what goes with what
+  tees: ['jeans', 'jackets', 'hats'], longsleeves: ['jeans', 'overshirts', 'leather'], tanks: ['joggers', 'leggings', 'hoodies'], polos: ['trousers', 'knitwear', 'socks'],
+  shirts: ['trousers', 'jeans', 'knitwear'], sweatshirts: ['joggers', 'jeans', 'hats'], hoodies: ['joggers', 'jeans', 'leather'], halfzips: ['jeans', 'trousers', 'hats'],
+  knitwear: ['jeans', 'trousers', 'skirts'], overshirts: ['tees', 'jeans', 'trousers'], leather: ['tees', 'jeans', 'knitwear'], jackets: ['hoodies', 'jeans', 'tees'],
+  dresses: ['leather', 'jackets', 'socks'], skirts: ['knitwear', 'tees', 'leather'], jeans: ['tees', 'knitwear', 'leather'], trousers: ['shirts', 'polos', 'knitwear'],
+  joggers: ['hoodies', 'tees', 'socks'], leggings: ['sweatshirts', 'tanks', 'socks'], shorts: ['tees', 'polos', 'socks'], underwear: ['tanks', 'joggers', 'socks'],
+  socks: ['joggers', 'shorts', 'jeans'], hats: ['jackets', 'hoodies', 'tees'],
+};
 
 function product(id, dye) {
   const p = by(id), box = $('#product');
-  views.forEach(v => v.free()); views = [];
-  state.product = { id, dye, size: sizeOf(p) }; ground();
+  views.forEach(v => v.free()); views = []; clearPage();
+  if (!p.colours.includes(dye)) dye = p.start;
+  const g = p.gender === 'unisex' ? state.gender : p.gender;
+  state.product = { id, dye, size: sizeOf(p) }; state.dyes[id] = dye;
   document.title = `${p.name} in ${DYES[dye].name.toLowerCase()}, basics.`;
-  const shots = ['front', 'back', 'close'].filter(v => man[id][v]), cut = CUT[id], n = p.sizes.length;
+  const shots = ['front', 'back', 'close'].filter(v => man[id][v]), cut = p.cut, n = p.sizes.length;
   box.innerHTML = `<div class="pdp">
   <div class="look">
     <div class="track" id="track" tabindex="0" aria-label="Pictures">${shots.map(() => '<div class="shot"></div>').join('')}</div>
     <div class="views" role="group" aria-label="View">${shots.map((v, i) => `<button type="button" data-v="${i}" aria-pressed="${!i}">${{ front: 'Front', back: 'Back', close: 'Close up' }[v]}</button>`).join('')}</div>
   </div>
   <div class="info">
-    <a class="back" href="#/">Back to the wardrobe</a>
+    <a class="back" href="#/${g}/${p.cat}">Back to ${G[g].toLowerCase()}’s ${CATS[p.cat].toLowerCase()}</a>
     <div class="head"><h1>${esc(p.name)}</h1><p class="cost">${kd(p.price)}</p></div>
     <p class="about">${esc(p.about)}</p>
-    <div class="field"><p class="lab">Colour <b id="dye-name">${DYES[dye].name}</b></p><div class="dyes big" id="p-dyes"></div></div>
+    <div class="field"><p class="lab">Colour <b id="dye-name">${DYES[dye].name}</b></p><div class="dyes big wrapdyes" id="p-dyes"></div></div>
     <div class="field"><p class="lab">Size</p><div class="sizes" id="p-sizes" role="group" aria-label="Size">${p.sizes.map((s, i) =>
-      `<button type="button" data-size="${esc(s)}" style="--w:${n === 5 ? stretch(i) : 100}%" aria-pressed="false">${esc(s)}</button>`).join('')}</div></div>
+      `<button type="button" data-size="${esc(s)}" style="--w:${n > 1 && letters(s) ? stretch(i, n) : 100}%" aria-pressed="false">${esc(s)}</button>`).join('')}</div></div>
     <div class="buy"><button type="button" class="solid" id="add"></button></div>
     ${cut ? `<details class="tape" id="tape"><summary>Compare with one you own</summary>
       <p>Lay yours flat and measure straight across the ${cut.at.toLowerCase()}. The tape on the picture shows the difference.</p>
@@ -240,15 +314,15 @@ function product(id, dye) {
     const k = cloth(id, v, dye, { big: true }); s.append(k.c); views.push(k);
     if (v === 'front') k.load(); else setTimeout(() => !k.dead && k.load(), 350);
   });
-  const front = views[0].c; front.style.viewTransitionName = 'garment';
+  const front = views[0].c;
   const fit = () => {                                    // the garment grows and shrinks with the size you pick
-    const i = Math.max(0, p.sizes.indexOf(state.product?.size)), mid = 1, r = cut ? (cut.w + cut.dw * (state.product?.size ? i : mid)) / (cut.w + cut.dw * 4) : 1;
+    const i = Math.max(0, p.sizes.indexOf(state.product?.size)), r = cut ? (cut.w + cut.dw * (state.product?.size ? i : 1)) / (cut.w + cut.dw * 4) : 1;
     $('.look', box).style.setProperty('--fit', (.35 + .65 * r).toFixed(4)); tape();
   };
-  dots($('#p-dyes'), dye, d => {
-    state.product.dye = d; $('#dye-name').textContent = DYES[d].name; ground();
-    views.forEach(k => recolour(k, d, { at: k.view === 'close' ? [.5, .4] : [.5, .35] })); pairs();
-    history.replaceState(null, '', `#/${id}/${d}`); here = location.hash; document.title = `${p.name} in ${DYES[d].name.toLowerCase()}, basics.`;
+  dots($('#p-dyes'), p.colours, dye, d => {
+    state.product.dye = state.dyes[id] = d; $('#dye-name').textContent = DYES[d].name;
+    views.forEach(k => recolour(k, d, { at: k.view === 'close' ? [.5, .4] : [.5, .35] }));
+    history.replaceState(null, '', `#/p/${id}/${d}`); here = location.hash; document.title = `${p.name} in ${DYES[d].name.toLowerCase()}, basics.`;
   });
   const track = $('#track'), tabs = $$('.views button', box);
   track.addEventListener('scroll', () => { const i = Math.round(track.scrollLeft / track.clientWidth); tabs.forEach((b, j) => b.setAttribute('aria-pressed', i === j)); }, { passive: true });
@@ -277,62 +351,71 @@ function product(id, dye) {
     $('#take').textContent = `Choose ${p.sizes[i]}`; $('#take').onclick = () => { choose(p.sizes[i]); say(`${p.sizes[i]} chosen`); };
     const m = man[id].front, shown = p.sizes.indexOf(state.product.size), real = cut.w + cut.dw * (shown < 0 ? 1 : shown);
     const r = document.createElement('i'); r.className = 'rule'; r.dataset.cm = cm(mine);
-    const body = cut.at === 'Waist' ? (m.b[2] - m.b[0]) * ({ chinos: .815, jeans: .81, joggers: .75, shorts: .70, boxers: .825 }[id]) : (cut.w + cut.dw) / 100 / m.w;
-    r.style.width = body * mine / real * 100 + '%';
+    r.style.width = p.bw / m.w * mine / real * 100 + '%';
     r.style.left = (m.b[0] + m.b[2]) / 2 * 100 + '%';
-    r.style.top = (cut.at === 'Waist' ? m.b[1] + .05 * (m.b[3] - m.b[1]) + (id === 'boxers' ? .03 : 0) : m.b[1] + LINE[id] * (m.b[3] - m.b[1])) * 100 + '%';
+    r.style.top = (m.b[1] + p.cy / m.h) * 100 + '%';
     $('.shot .wrap', box).append(r);
   }
   const wrap = document.createElement('div'); wrap.className = 'wrap'; front.replaceWith(wrap); wrap.append(front); wrap.style.aspectRatio = man[id].front.a; wrap.style.setProperty('--a', man[id].front.a);
   if (cut) { $('#mine').oninput = tape; $('#tape').ontoggle = () => { if ($('#tape')?.open) track.scrollTo({ left: 0 }); tape(); }; }
 
-  let mates = [];
-  function pairs() {
-    const ds = DYES[state.product.dye].with, ul = $('#pair'), ids = PAIR[p.category].filter(x => x !== id && by(x)).slice(0, 3);
-    if (mates.length) return mates.forEach((k, i) => { recolour(k, ds[i], { delay: 200 + i * 120 }); k.link.href = `#/${k.id}/${ds[i]}`; });
-    ids.forEach((x, i) => {
-      const q = by(x), li = document.createElement('li'), m = man[x].front;
-      li.innerHTML = `<a href="#/${x}/${ds[i]}"><span class="spot"></span><span class="name">${esc(q.name)}</span><span class="price">${kd(q.price)}</span></a>`;
-      const k = cloth(x, 'front', ds[i]), f = Math.min(1, (Math.max(m.w / .97, m.h) / 1.12) ** .5);
-      Object.assign(k.c.style, m.w / m.h > .97 ? { width: f * 100 + '%' } : { height: f * 100 + '%' });
-      k.link = $('a', li); $('.spot', li).append(k.c); ul.append(li); k.load(); mates.push(k); views.push(k);
-    });
-  }
-  pairs(); choose(state.product.size, false);
+  const mates = WEAR[p.cat].map((c, i) => { const l = itemsOf(g, c); return l[i % Math.max(1, l.length)]; }).filter(Boolean);
+  for (const c of catsOf(g)) { if (mates.length >= 3) break; const q = itemsOf(g, c)[0]; if (c !== p.cat && !mates.includes(q)) mates.push(q); }
+  mates.slice(0, 3).forEach(q => $('#pair').append(card(q)));
+  choose(state.product.size, false);
 }
 
 /* ---------- moving between pages ---------- */
-let here = null, homeY = 0;
+let here = null, storeMod = null;
+const scrolls = {};
 history.scrollRestoration = 'manual';
-const open = (id, dye) => { location.hash = `#/${id}/${dye}`; };
+const open = (id, dye) => { location.hash = `#/p/${id}/${dye}`; };
+const PAGES = { home: '#home', shop: '#shop', outfit: '#outfit-page', product: '#product', store: '#store' };
+function parse() {
+  const s = location.hash.split('/').slice(1);
+  if (s[0] === 'p' && by(s[1])) return { page: 'product', id: s[1], dye: s[2] };
+  if (by(s[0])) return { page: 'product', id: s[0], dye: s[1] };          // links from the first version of the shop
+  if (s[0] === 'men' || s[0] === 'women') return { page: 'shop', g: s[0], cat: s[1] };
+  if (s[0] === 'outfit' || s[0] === 'store') return { page: s[0] };
+  return { page: 'home' };
+}
 function route() {
   if (location.hash === here) return;
-  const [, id, dye] = location.hash.split('/'), was = here; here = location.hash;
-  const show = () => {
-    const onP = by(id);
-    if (onP) {
-      if (!$('#home').hidden) homeY = scrollY;
-      const t = tiles.find(k => k.id === id); if (t) t.c.style.viewTransitionName = '';
-      $('#home').hidden = true; $('#product').hidden = false; product(id, DYES[dye] ? dye : 'white'); scrollTo(0, 0);
-    } else {
-      const last = state.product; state.product = null; views.forEach(v => v.free()); views = [];
-      $('#product').hidden = true; $('#product').innerHTML = ''; $('#home').hidden = false; document.title = 'basics. Men’s clothing in eight colours';
-      layoutHero(); tiles.forEach(t => t.draw()); scrollTo(0, homeY); ground();
-      if (last) { const t = tiles.find(k => k.id === last.id); if (t && t.visible !== false) { t.c.style.viewTransitionName = 'garment'; setTimeout(() => t.c.style.viewTransitionName = '', 700); } }
-    }
-  };
-  if (was !== null && document.startViewTransition && !calm.matches) {
-    const t = tiles.find(k => k.id === id); if (t && !$('#home').hidden && state.place === 'wardrobe') t.c.style.viewTransitionName = 'garment';
-    const vt = document.startViewTransition(show); vt.ready.catch(() => {}); vt.finished.catch(() => {});
-  } else show();
+  if (here !== null) scrolls[here] = scrollY;
+  const was = here; here = location.hash;
+  const r = parse();
+  for (const [k, sel] of Object.entries(PAGES)) $(sel).hidden = k !== r.page;
+  document.body.classList.toggle('home-on', r.page === 'home');
+  if (r.page !== 'product') { views.forEach(v => v.free()); views = []; $('#product').innerHTML = ''; state.product = null; }
+  if (r.page !== 'store') storeMod?.close();
+  if (r.page !== 'shop') $('#sections').innerHTML = '';
+  if (r.page !== 'home') $('#cats').innerHTML = '';
+  const nav = r.page === 'shop' ? r.g : r.page === 'product' ? (by(r.id).gender === 'unisex' ? state.gender : by(r.id).gender) : r.page;
+  $$('[data-nav]').forEach(a => a.toggleAttribute('aria-current', false));
+  $(`[data-nav="${nav}"]`)?.setAttribute('aria-current', 'page');
+  document.title = 'basics. Clothing for men and women';
+  if (r.page === 'home') home();
+  else if (r.page === 'shop') { shop(r.g, r.cat); document.title = `${r.cat && CATS[r.cat] ? CATS[r.cat] + ', ' : ''}${G[r.g]}, basics.`; }
+  else if (r.page === 'outfit') { clearPage(); outfitPage(); document.title = 'Build an outfit, basics.'; }
+  else if (r.page === 'product') product(r.id, r.dye || dyeOf(r.id));
+  else { clearPage(); document.title = 'The store, basics.'; openStore(); }
+  // going back returns you to where you were; a new page starts at the top
+  const back = was !== null && r.page !== 'product' && scrolls[here] && was.startsWith('#/p/');
+  scrollTo(0, back ? scrolls[here] : 0);
+}
+async function openStore() {
+  try {
+    storeMod ||= await import('./store.js');
+    if (parse().page !== 'store') return;
+    storeMod.open({ el: $('#store'), man, products: () => products, by, DYES, CATS, kd, esc, catsOf, itemsOf, look, heather, dyeOf, sizeOf,
+      setDye: (id, d) => state.dyes[id] = d, setSize: (p, s) => { state.sizes[kind(p)] = s; store.set('sizes', state.sizes); },
+      gender: () => state.gender, setGender, put, dots, say, calm });
+  } catch (e) {
+    console.error(e);
+    $('#store').innerHTML = '<div class="s-load"><b>basics.</b><p>The 3D store couldn’t open on this device. The Men and Women pages have everything.</p></div>';
+  }
 }
 addEventListener('hashchange', route);
-document.addEventListener('click', e => {
-  const g = e.target.closest('[data-go]'); if (!g) return;
-  if (state.product) { homeY = 0; location.hash = '#/'; setTimeout(() => $('#wardrobe').scrollIntoView({ behavior: 'auto' }), 80); }
-  else $('#wardrobe').scrollIntoView({ behavior: calm.matches ? 'auto' : 'smooth' });
-});
-$('.mark').onclick = () => { homeY = 0; if (!state.product) scrollTo({ top: 0, behavior: calm.matches ? 'auto' : 'smooth' }); };
 
 /* ---------- bag and checkout ---------- */
 const count = () => state.bag.reduce((n, l) => n + l.qty, 0), total = () => state.bag.reduce((n, l) => n + l.qty * (by(l.id)?.price || 0), 0);
@@ -351,9 +434,9 @@ function bag(step = 'bag', note = '') {
   if (step === 'done') {
     b.innerHTML = `${top('Order placed')}<div class="done-msg"><p class="num">${esc(note.number)}</p><p>That’s your order number. We’ll call ${esc(note.phone)} to confirm, then you pay ${kd(note.total)} when it arrives.</p><button type="button" class="solid" data-x="close">Keep looking</button></div>`;
   } else if (!state.bag.length) {
-    b.innerHTML = `${top('Bag')}<div class="empty"><p>Nothing in here yet. Start with a tee.</p><button type="button" class="solid" data-x="tee">See the crew tee</button></div>`;
+    b.innerHTML = `${top('Bag')}<div class="empty"><p>Nothing in here yet. Start with a tee.</p><button type="button" class="solid" data-x="tee">See the T-shirts</button></div>`;
   } else if (step === 'bag') {
-    b.innerHTML = `${top('Bag')}<ul class="lines">${state.bag.map((l, i) => { const p = by(l.id); return `<li data-i="${i}"><a class="thumb" href="#/${l.id}/${l.dye}" style="background:${DYES[l.dye].ground}" aria-label="${esc(p.name)}"></a><div><p class="n">${esc(p.name)}</p><p>${DYES[l.dye].name}, ${esc(l.size)}</p><div class="qty"><button type="button" data-q="-1" aria-label="${l.qty > 1 ? 'One fewer' : 'Remove'}">−</button><span>${l.qty}</span><button type="button" data-q="1" aria-label="One more">+</button></div></div><p class="sum">${kd(p.price * l.qty)}</p></li>`; }).join('')}</ul>
+    b.innerHTML = `${top('Bag')}<ul class="lines">${state.bag.map((l, i) => { const p = by(l.id); return `<li data-i="${i}"><a class="thumb" href="#/p/${l.id}/${l.dye}" aria-label="${esc(p.name)}"></a><div><p class="n">${esc(p.name)}</p><p>${p.gender === 'women' ? 'Women’s, ' : p.gender === 'men' ? 'Men’s, ' : ''}${DYES[l.dye].name}, ${esc(l.size)}</p><div class="qty"><button type="button" data-q="-1" aria-label="${l.qty > 1 ? 'One fewer' : 'Remove'}">−</button><span>${l.qty}</span><button type="button" data-q="1" aria-label="One more">+</button></div></div><p class="sum">${kd(p.price * l.qty)}</p></li>`; }).join('')}</ul>
       <div class="end"><p class="tot"><span>Total</span><b>${kd(total())}</b></p><button type="button" class="solid" data-x="checkout">Check out</button></div>`;
     $$('.thumb', b).forEach((el, i) => { const l = state.bag[i], k = cloth(l.id, 'front', l.dye), m = man[l.id].front; Object.assign(k.c.style, m.a > .8 ? { width: '92%' } : { height: '92%' }); el.append(k.c); k.load(); bagCloths.push(k); });
   } else {
@@ -399,21 +482,22 @@ const dlg = $('#bag');
 $('#open-bag').onclick = () => { bag(); dlg.showModal(); };
 $('#bag-body').onclick = e => {
   const x = e.target.closest('[data-x]')?.dataset.x, q = e.target.closest('[data-q]');
-  if (x === 'close') dlg.close(); else if (x === 'back') bag(); else if (x === 'checkout') { bag('form'); $('#bag-body input').focus({ preventScroll: true }); } else if (x === 'tee') { dlg.close(); open('tee', 'white'); }
+  if (x === 'close') dlg.close(); else if (x === 'back') bag(); else if (x === 'checkout') { bag('form'); $('#bag-body input').focus({ preventScroll: true }); } else if (x === 'tee') { dlg.close(); location.hash = `#/${state.gender}/tees`; }
   if (q) { const i = +q.closest('li').dataset.i, l = state.bag[i]; l.qty = Math.min(20, l.qty + +q.dataset.q); if (l.qty < 1) state.bag.splice(i, 1); save(); bag(); $(`#bag-body li[data-i="${i}"] [data-q="${q.dataset.q}"]`)?.focus(); }
   if (e.target.closest('a.thumb')) dlg.close();
 };
 for (const d of $$('dialog')) d.addEventListener('click', e => { if (e.target === d) d.close(); });
 
 /* sizes for a whole outfit, asked once */
+const SIZE_NAME = { abc: 'Size', 'w-abc': 'Size', waist: 'Waist', 'w-waist': 'Waist', feet: 'Feet' };
 $('#add-outfit').onclick = () => {
-  const ps = ['top', 'bottom'].map(k => [current(k), state[k].dye]);
+  const ps = ['top', 'bottom'].map(k => [current(k), railDye(k)]);
   const add = () => { ps.forEach(([p, d]) => put(p.id, d, sizeOf(p))); const b = $('#add-outfit'); b.textContent = 'Added'; b.classList.add('done'); setTimeout(() => { b.classList.remove('done'); outfit(); }, 1500); };
   if (ps.every(([p]) => sizeOf(p))) return add();
   const body = $('#sizes-body'), need = ps.map(([p]) => p).filter((p, i, a) => a.findIndex(q => kind(q) === kind(p)) === i);
   const draw = () => {
     body.innerHTML = `<div class="dhead"><h2 id="sizes-title">Your sizes</h2><button type="button" class="link" data-x>Close</button></div><p class="hint">We’ll remember these on this device.</p>${need.map(p =>
-      `<div class="field"><p class="lab">${kind(p) === 'waist' ? 'Waist' : 'Size'}</p><div class="sizes" data-k="${kind(p)}">${p.sizes.map((s, i) => `<button type="button" data-size="${s}" style="--w:${stretch(i)}%" aria-pressed="${state.sizes[kind(p)] === s}">${s}</button>`).join('')}</div></div>`).join('')}<button type="button" class="solid" ${need.every(sizeOf) ? '' : 'disabled'}>Add outfit to bag</button>`;
+      `<div class="field"><p class="lab">${SIZE_NAME[kind(p)] || 'Size'}</p><div class="sizes" data-k="${kind(p)}">${p.sizes.map((s, i) => `<button type="button" data-size="${s}" style="--w:${stretch(i)}%" aria-pressed="${state.sizes[kind(p)] === s}">${s}</button>`).join('')}</div></div>`).join('')}<button type="button" class="solid" ${need.every(sizeOf) ? '' : 'disabled'}>Add outfit to bag</button>`;
   };
   draw(); $('#sizes').showModal();
   body.onclick = e => {
@@ -425,24 +509,18 @@ $('#add-outfit').onclick = () => {
 };
 
 /* ---------- start ---------- */
-for (const k of ['top', 'bottom']) {
-  rails[k] = new Rail(k, k === 'top' ? TOPS : BOTTOMS);
-  dots($(`#${k}-dyes`), state[k].dye, d => { state[k].dye = d; rails[k].dye(d, { at: k === 'top' ? [.5, .3] : [.5, .1] }); ground(); outfit(); }, k === 'top' ? 'Top' : 'Bottoms');
-}
-$$('.step').forEach(b => b.onclick = () => rails[b.dataset.rail].go(+b.dataset.by));
-dots($('#all-dyes'), null, dyeAll, 'Everything');
-wardrobe(); save(); layoutHero(); outfit(); ground(); route();
-rails.top.settled(); rails.bottom.settled();
-new ResizeObserver(() => layoutHero()).observe($('#floor'));
-new IntersectionObserver(([e]) => { if (state.product) return; state.place = e.isIntersecting || e.boundingClientRect.top < 0 ? 'wardrobe' : 'hero'; ground(); }, { rootMargin: '-45% 0px -45% 0px' }).observe($('#wardrobe'));
+save(); route();
 document.documentElement.classList.add('ready');
 
-// live names, prices and sizes
-fetch(`${API}/basics_products?select=id,name,category,price,fabric,about,sizes,colours&order=sort`, { headers: { apikey: KEY } })
+// live names, prices, sizes, colours and what is on sale
+fetch(`${API}/basics_products?select=id,name,price,fabric,about,sizes,colours&order=sort`, { headers: { apikey: KEY } })
   .then(r => r.ok ? r.json() : Promise.reject()).then(rows => {
-    const next = rows.filter(r => man[r.id]?.front).map(r => ({ ...r, price: +r.price })); if (!next.length) return;
-    const same = JSON.stringify(next.map(({ id, name, price }) => [id, name, price])) === JSON.stringify(products.map(({ id, name, price }) => [id, name, price]));
-    products = next; if (same) return;
-    for (const r of Object.values(rails)) if (r.ids.some(i => !by(i))) return location.reload();
-    wardrobe(); outfit();
+    const live = new Map(rows.map(r => [r.id, r]));
+    const next = PRODUCTS.filter(p => man[p.id]?.front && live.has(p.id)).map(p => ({ ...p, ...live.get(p.id), price: +live.get(p.id).price }));
+    if (!next.length) return;
+    const sig = l => JSON.stringify(l.map(p => [p.id, p.name, p.price, p.sizes, p.colours]));
+    const same = sig(next) === sig(products);
+    products = next; index = new Map(next.map(p => [p.id, p]));
+    if (same) return;
+    state.outfit = null; here = null; route();
   }).catch(() => { /* the built-in list is already on screen */ });

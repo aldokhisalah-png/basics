@@ -4,7 +4,7 @@ const VS = `#version 300 es
 in vec2 p; out vec2 uv; void main(){ uv = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
 const FS = `#version 300 es
 precision highp float;
-uniform sampler2D T; uniform vec2 px; uniform vec3 A, B, trim; uniform float t, ar, wash, fleck, edge; uniform vec2 o;
+uniform sampler2D T; uniform vec2 px; uniform vec3 A, B, trim; uniform float t, ar, wash, fleck, edge, gloss; uniform vec2 o;
 in vec2 uv; out vec4 c;
 float S(float x, float y){ vec2 q = clamp(uv, px*3., 1.-px*3.); return texture(T, (vec2(x,y)+q)*.5).r; }
 float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
@@ -29,6 +29,7 @@ void main(){
   vec3 b = mix(trim, dye, d);
   b = pow(b, vec3(1.+.35*(1.-min(L,1.))));
   vec3 x = b*L*(1.-.34*wet) + .013*L*L*(1.-max(b.r,max(b.g,b.b)));
+  x += gloss*(.035*smoothstep(.62,1.25,L) + .5*pow(max(L-1.02,0.),1.5));
   c = vec4(srgb(x)*m, m+(1.-m)*sh);
 }`;
 
@@ -62,7 +63,7 @@ function setup() {
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
-  U = {}; for (const k of ['px', 'A', 'B', 'trim', 't', 'ar', 'wash', 'fleck', 'edge', 'o']) U[k] = gl.getUniformLocation(prog, k);
+  U = {}; for (const k of ['px', 'A', 'B', 'trim', 't', 'ar', 'wash', 'fleck', 'edge', 'gloss', 'o']) U[k] = gl.getUniformLocation(prog, k);
 }
 start();
 
@@ -140,7 +141,7 @@ export class Cloth {
     gl.uniform2f(U.px, 1 / this.tex.w, 1 / this.tex.h);
     gl.uniform3fv(U.A, this.A); gl.uniform3fv(U.B, this.B); gl.uniform3fv(U.trim, trim);
     gl.uniform1f(U.t, this.t); gl.uniform1f(U.ar, w / h); gl.uniform2fv(U.o, this.o);
-    gl.uniform1f(U.wash, this.look.wash || 0); gl.uniform1f(U.fleck, this.heather || 0); gl.uniform1f(U.edge, this.view === 'close' ? 0 : 1);
+    gl.uniform1f(U.wash, this.look.wash || 0); gl.uniform1f(U.fleck, this.heather || 0); gl.uniform1f(U.edge, this.view === 'close' ? 0 : 1); gl.uniform1f(U.gloss, this.look.sheen || 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.ctx.drawImage(glc, 0, glc.height - h, w, h, 0, 0, w, h);
   }
